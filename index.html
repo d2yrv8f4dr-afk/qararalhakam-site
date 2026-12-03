@@ -1229,22 +1229,28 @@ function effPanel(x,key,getT,video){const A=ar(),art=document.createElement("art
   art.append(h3,tip,big,rs,stats,sug,note,tools,det);paint();return art}
 /* record the video with a side panel (effective time, stoppage time, ball state) into a clip the user can share */
 let effRec=null;
-function effRecStart(video,calc,get,btn){const A=ar();const vw=video.videoWidth||1280,vh=video.videoHeight||720;const H=Math.min(1080,vh),k=H/vh,W0=Math.round(vw*k),PW=Math.round(H*0.42);
+function effRecStart(video,calc,get,btn){const A=ar();const vw=video.videoWidth||1280,vh=video.videoHeight||720;const H=Math.min(1080,vh),k=H/vh,W0=Math.round(vw*k),PW=Math.round(H*0.62);
   const cv=document.createElement("canvas");cv.width=W0+PW;cv.height=H;const c=cv.getContext("2d");
   if(!cv.captureStream||typeof MediaRecorder==="undefined"){alert(A?"المتصفح هذا ما يدعم تسجيل المقاطع. جرّب Safari أو Chrome حديث.":"This browser can't record clips. Try a recent Safari or Chrome.");return}
   const stream=cv.captureStream(30);try{const ac=new (window.AudioContext||window.webkitAudioContext)();const src=video.__src||(video.__src=ac.createMediaElementSource(video));const dst=ac.createMediaStreamDestination();src.connect(dst);src.connect(ac.destination);dst.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}catch(e){}
   const types=["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"];const mt=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||"";
   const rec=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:5e6}:{});const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  const f=Math.round(H/22);const box=(y,h,col)=>{c.fillStyle=col;c.beginPath();c.roundRect?c.roundRect(W0+f*.6,y,PW-f*1.2,h,f*.5):c.rect(W0+f*.6,y,PW-f*1.2,h);c.fill()};
+  const f=Math.round(H/22),X0=W0+f*.5,IW=PW-f;const rr=(x,y,w,h,col)=>{c.fillStyle=col;c.beginPath();c.roundRect?c.roundRect(x,y,w,h,f*.5):c.rect(x,y,w,h);c.fill()};
+  const AR='"Noto Sans Arabic","Noto Kufi Arabic",sans-serif',NUM='"DejaVu Sans","Helvetica Neue",Arial,sans-serif';
+  const txt=(t,x,y,size,col,w,font,ltr)=>{c.fillStyle=col;c.font=`800 ${size}px ${font||AR}`;c.direction=ltr?"ltr":"rtl";c.fillText(t,x,y,w)};
   const draw=()=>{c.fillStyle="#0e1622";c.fillRect(0,0,cv.width,cv.height);try{c.drawImage(video,0,0,W0,H)}catch(e){}
-    const r=calc(),stop=r.S,pct=r.total?Math.round(100*r.eff/r.total):0;c.direction="rtl";c.textAlign="center";const cx=W0+PW/2;let y=f*1.2;
-    c.fillStyle="#c6f432";c.font=`700 ${f*.8}px "Noto Kufi Arabic","Noto Sans Arabic",sans-serif`;c.fillText(A?"الوقت الفعلي":"Effective time",cx,y+f,PW-f);y+=f*2;
-    const st=r.state==="in";box(y,f*1.8,r.state===null?"#33435a":st?"#1f9d55":"#d64545");c.fillStyle="#fff";c.font=`700 ${f*.85}px "Noto Sans Arabic",sans-serif`;c.fillText(r.state===null?(A?"قبل البداية":"Before kick-off"):st?(A?"▶ الكرة في اللعب":"▶ Ball in play"):(A?"⏸ اللعب متوقف":"⏸ Play stopped"),cx,y+f*1.2);y+=f*2.6;
-    const row=(lab,val,col)=>{box(y,f*3.1,"#16212f");c.fillStyle="#93a1b4";c.font=`600 ${f*.7}px "Noto Sans Arabic",sans-serif`;c.fillText(lab,cx,y+f*1);c.fillStyle=col;c.font=`800 ${f*1.5}px "DejaVu Sans",sans-serif`;c.direction="ltr";c.fillText(val,cx,y+f*2.6);c.direction="rtl";y+=f*3.5};
-    row(A?"الوقت الفعلي":"Ball in play",fmtT(r.E),"#c6f432");row(A?"وقت التوقف":"Stoppage time",fmtT(stop),"#ff8a8a");row(A?"الوقت الكلي":"Total",fmtT(r.T),"#ffffff");
-    c.fillStyle="#93a1b4";c.font=`600 ${f*.75}px "Noto Sans Arabic",sans-serif`;c.fillText((A?"نسبة اللعب الفعلي: ":"Ball-in-play share: ")+(r.total?pct+"%":"–"),cx,y+f*.6);y+=f*1.4;
-    c.fillText((A?"عدد التوقفات: ":"Stoppages: ")+(r.stops.filter(s=>s.r!=="end").length+(r.cur?1:0)),cx,y+f*.6);
-    c.fillStyle="#5d6c82";c.font=`600 ${f*.6}px "Noto Sans Arabic",sans-serif`;c.fillText(A?"مسار الحكم المدرسي":"School Referee Pathway",cx,H-f*.8);
+    const r=calc(),pct=r.total?Math.round(100*r.eff/r.total):0;c.textAlign="center";const cx=W0+PW/2;let y=f*.6;
+    const all=r.stops.concat(r.cur?[r.cur]:[]);const inj=Math.floor(all.filter(s=>s.r==="inj").reduce((n,s)=>n+s.b-s.a,0));const add=all.filter(s=>(EFF_R[s.r]||[])[2]).reduce((n,s)=>n+s.b-s.a,0);
+    const st=r.state==="in";rr(X0,y,IW,f*1.7,r.state===null?"#33435a":st?"#1f9d55":"#d64545");
+    const why=!st&&r.cur?(" · "+(EFF_R[r.cur.r]||EFF_R.other)[A?0:1].replace(/^\S+\s/,"")):"";
+    txt(r.state===null?(A?"قبل ضربة البداية":"Before kick-off"):st?(A?"▶ الكرة في اللعب":"▶ Ball in play"):(A?"⏸ اللعب متوقف":"⏸ Play stopped")+why,cx,y+f*1.15,f*.78,"#fff",IW-f*.6);y+=f*2.2;
+    const hw=(IW-f*.5)/2,xr=X0+hw+f*.5,xl=X0;const big=(x,lab,val,col,bg)=>{rr(x,y,hw,f*4.2,bg);txt(lab,x+hw/2,y+f*1.05,f*.62,"#c3ccd8",hw-f*.4);txt(val,x+hw/2,y+f*3.25,f*1.6,col,hw-f*.4,NUM,1)};
+    big(xr,A?"الوقت الفعلي":"Ball in play",fmtT(r.E),"#c6f432","#16261a");big(xl,A?"وقت التوقف":"Stopped",fmtT(r.S),"#ff8a8a","#2a1719");y+=f*4.7;
+    const line=(lab,val,col,rtl)=>{rr(X0,y,IW,f*1.6,"#16212f");c.textAlign="right";txt(lab,X0+IW-f*.5,y+f*1.07,f*.62,"#c3ccd8",IW*.62);c.textAlign=rtl?"right":"left";txt(val,rtl?X0+f*.5+IW*.34:X0+f*.5,y+f*1.1,f*.78,col,IW*.36,rtl?AR:NUM,!rtl);c.textAlign="center";y+=f*1.85};
+    line(A?"🩹 وقت الإصابات":"🩹 Injury time",fmtT(inj),"#ffd166");line(A?"⏱ الوقت الكلي":"⏱ Total",fmtT(r.T),"#ffffff");
+    line(A?"📊 نسبة اللعب الفعلي":"📊 Ball-in-play share",r.total?pct+"%":"–","#7fd3ff");line(A?"⏸ عدد التوقفات":"⏸ Stoppages",String(r.stops.filter(s=>s.r!=="end").length+(r.cur?1:0)),"#ffffff");
+    line(A?"➕ بدل الضائع المقترح":"➕ Suggested added time",add?`${Math.ceil(add/60)} ${A?"د":"min"}`:"–","#c6f432",A);
+    txt(A?"مسار الحكم المدرسي":"School Referee Pathway",cx,H-f*.6,f*.55,"#5d6c82",IW);
     if(effRec)effRec.raf=requestAnimationFrame(draw)};
   effRec={rec,raf:0,btn,video};rec.onstop=()=>{cancelAnimationFrame(effRec&&effRec.raf);effRec=null;btn.textContent=A?"🎬 سجّل مقطع مع العداد":"🎬 Record clip with timer";
     const type=(rec.mimeType||mt||"video/webm").split(";")[0];const ext=type.includes("mp4")?"mp4":"webm";const blob=new Blob(chunks,{type});const name=`effective-time-${new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")}.${ext}`;
