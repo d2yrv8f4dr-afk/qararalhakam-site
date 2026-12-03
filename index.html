@@ -148,7 +148,7 @@ details.pro summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tools .btn[aria-pressed="true"]{background:var(--card);color:#16231C}
 .sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);cursor:pointer}.sw[aria-pressed="true"]{outline:3px solid var(--ink)}
 .mp{width:100%;max-width:520px;display:block;margin-inline:auto;direction:ltr;border-radius:10px;touch-action:manipulation}
-.livegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.livegrid button{font:inherit;font-weight:600;padding:14px 6px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;color:var(--ink)}
+.livegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.efft{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}.efft div{border:1px solid var(--line);border-radius:12px;padding:8px 4px}.efft b{display:block;font-size:1.5rem;font-variant-numeric:tabular-nums;direction:ltr}.efft small{color:var(--muted);font-size:.75rem}.effbig{font:inherit;font-weight:800;font-size:1.15rem;padding:18px;border-radius:16px;border:0;cursor:pointer;color:#fff}.effbig.in{background:#1f9d55}.effbig.out{background:#d64545}.effbig.go{background:var(--pitch)}.effrs{display:flex;flex-wrap:wrap;gap:6px}.effrs button{font:inherit;font-size:.85rem;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);cursor:pointer}.effrs button[aria-pressed="true"]{border-color:var(--pitch);background:var(--pitch);color:#fff}.efflog{display:grid;gap:4px;max-height:220px;overflow:auto;font-size:.85rem}.efflog div{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:3px 0}.livegrid button{font:inherit;font-weight:600;padding:14px 6px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;color:var(--ink)}
 .livegrid button:active{transform:scale(.97)}.clock{font-family:"IBM Plex Mono",monospace;font-size:2.4rem;font-weight:700;text-align:center;margin:0}
 .vstage{position:relative;border-radius:var(--r);overflow:hidden;box-shadow:0 8px 24px #0004}.vstage svg{display:block;width:100%;height:auto;direction:ltr}
 .vbadge{position:absolute;top:8px;inset-inline-end:8px;background:#000b;color:#fff;padding:3px 10px;border-radius:8px;font-weight:700;font-size:.85rem}
@@ -1181,6 +1181,77 @@ function heatEl(inc){const A=ar(),pts=inc.filter(i=>i.loc&&i.loc.i);const art=do
   if(ds.length){const st=document.createElement("p");st.style.cssText="margin:0;font-weight:600";const avg=ds.reduce((a,b)=>a+b,0)/ds.length,far=ds.filter(v=>v>25).length;
     st.textContent=A?`متوسط بعد الحكم عن الحالات: ${avg.toFixed(0)} م · أبعد مسافة: ${Math.max(...ds).toFixed(0)} م · حالات أبعد من 25 م: ${far}`:`Average distance to incidents: ${avg.toFixed(0)} m · furthest: ${Math.max(...ds).toFixed(0)} m · over 25 m: ${far}`;art.append(st)}
   return art}
+/* effective playing time (ball in play): the user marks when the ball goes out of / back into play.
+   Video mode uses the video's own clock (exact, works with pause and seeking); live mode uses the match clock.
+   Stoppage reasons that Law 7.3 asks to be allowed for are summed into a suggested added time. */
+const EFF_R={out:["⚽ خروج الكرة","⚽ Ball out",0],foul:["🦶 خطأ","🦶 Foul",0],off:["🚩 تسلل","🚩 Offside",0],goal:["🥅 هدف واحتفال","🥅 Goal",1],sub:["🔁 تبديل","🔁 Substitution",1],inj:["🩹 إصابة وعلاج","🩹 Injury",1],card:["🟨 بطاقة","🟨 Card",1],waste:["⏳ إضاعة وقت","⏳ Time-wasting",1],drink:["💧 استراحة شرب","💧 Drinks break",1],other:["… أخرى","… Other",1],end:["🏁 نهاية الشوط","🏁 End of half",0]};
+function effCalc(ev,now){const E=ev.slice().sort((a,b)=>a.t-b.t);const r={eff:0,total:0,stops:[],start:null};let st=null,inAt=null,outAt=null,outR=null;
+  for(const e of E){if(e.t>now)break;if(e.s==="in"){if(r.start===null)r.start=e.t;if(outAt!==null){r.stops.push({a:outAt,b:e.t,r:outR});outAt=null}inAt=e.t;st="in"}else if(st==="in"){r.eff+=e.t-inAt;inAt=null;outAt=e.t;outR=e.r||"other";st="out"}}
+  if(st==="in"&&inAt!==null)r.eff+=Math.max(0,now-inAt);
+  if(st==="out"&&outAt!==null&&outR!=="end")r.cur={a:outAt,b:now,r:outR};
+  const endE=E.filter(e=>e.t<=now&&e.r==="end").pop();const stop=endE?endE.t:now;r.total=r.start===null?0:Math.max(0,stop-r.start);r.state=st;r.E=Math.floor(r.eff+1e-6);r.T=Math.max(r.E,Math.floor(r.total+1e-6));r.S=r.T-r.E;return r}
+function effPanel(x,key,getT,video){const A=ar(),art=document.createElement("article");art.className="quiz";
+  const get=()=>((x.eff||{})[key]||[]);const put=fn=>{anUpdate(a=>{a.eff=a.eff||{};a.eff[key]=a.eff[key]||[];fn(a.eff[key])});const c=anCur();if(c)x.eff=c.eff};
+  const h3=document.createElement("h3");h3.style.margin="0";h3.textContent=A?"⏱ الوقت الفعلي للعب":"⏱ Effective playing time";
+  const tip=document.createElement("p");tip.className="muted";tip.style.cssText="margin:0;font-size:.85rem";tip.textContent=video?(A?"اضغط عند ضربة البداية، ثم كل ما خرجت الكرة من اللعب ورجعت. الحساب على وقت الفيديو نفسه، فيضبط مع الإيقاف والتقديم والترجيع.":"Tap at kick-off, then each time the ball leaves and re-enters play. It uses the video's own time, so pausing and seeking stay exact."):(A?"اضغط عند ضربة البداية، ثم كل ما خرجت الكرة من اللعب ورجعت. الحساب على ساعة المباراة.":"Tap at kick-off, then each time the ball leaves and re-enters play. It uses the match clock.");
+  const stats=document.createElement("div");stats.className="efft";const big=document.createElement("button");big.type="button";big.className="effbig";
+  const rs=document.createElement("div");rs.className="effrs";const sug=document.createElement("p");sug.style.cssText="margin:0;font-weight:700";
+  const sub=document.createElement("div");sub.className="efflog";const det=document.createElement("details");const sm=document.createElement("summary");det.append(sm,sub);
+  const tools=document.createElement("div");tools.className="lvl";const und=document.createElement("button");und.className="btn";und.textContent=A?"↩️ تراجع":"↩️ Undo";
+  const clr=document.createElement("button");clr.className="btn";clr.textContent=A?"🗑 مسح العداد":"🗑 Reset";tools.append(und,clr);
+  const cell=(v,l)=>{const d=document.createElement("div");const b=document.createElement("b");b.textContent=v;const sm2=document.createElement("small");sm2.textContent=l;d.append(b,sm2);return d};
+  let lastSig="";
+  const paint=()=>{const now=getT();const c=effCalc(get(),now);const pct=c.total>0?Math.round(100*c.eff/c.total):0;
+    stats.replaceChildren(cell(fmtT(c.E),A?"الوقت الفعلي":"Ball in play"),cell(c.total?pct+"%":"–",A?"النسبة":"Share"),cell(fmtT(c.T),A?"الوقت الكلي":"Total"),
+      cell(String(c.stops.filter(s=>s.r!=="end").length+(c.cur?1:0)),A?"التوقفات":"Stoppages"),cell(fmtT(c.S),A?"وقت التوقف":"Stopped"),
+      cell(c.stops.length?fmtT(Math.max(...c.stops.map(s=>s.b-s.a))):"–",A?"أطول توقف":"Longest"));
+    const add=c.stops.concat(c.cur?[c.cur]:[]).filter(s=>(EFF_R[s.r]||[])[2]).reduce((n,s)=>n+(s.b-s.a),0);
+    sug.textContent=(A?"⏱ الوقت بدل الضائع المقترح (القانون 7): ":"⏱ Suggested added time (Law 7): ")+(add?`${Math.ceil(add/60)} ${A?"د":"min"} (${fmtT(add)})`:"–");
+    const sig=c.state+"|"+get().length;if(sig===lastSig)return;lastSig=sig;
+    big.className="effbig "+(c.state===null?"go":c.state==="in"?"out":"in");
+    big.textContent=c.state===null?(A?"🏁 ضربة البداية: بدء العداد":"🏁 Kick-off: start"):c.state==="in"?(A?"⏸ الكرة خارج اللعب":"⏸ Ball out of play"):(A?"▶ الكرة رجعت للعب":"▶ Ball back in play");
+    rs.replaceChildren();const lastOut=get().slice().sort((a,b)=>a.t-b.t).filter(e=>e.t<=now&&e.s==="out").pop();
+    if(c.state==="out"&&lastOut){const lb=document.createElement("small");lb.className="muted";lb.style.width="100%";lb.textContent=A?"سبب التوقف:":"Reason:";rs.append(lb);
+      Object.keys(EFF_R).forEach(k=>{const b=document.createElement("button");b.type="button";b.textContent=EFF_R[k][A?0:1];b.setAttribute("aria-pressed",lastOut.r===k);b.onclick=()=>{put(l=>{const e=l.find(z=>z.t===lastOut.t&&z.s==="out");if(e)e.r=k});lastSig="";paint()};rs.append(b)})}
+    const E=get().slice().sort((a,b)=>a.t-b.t);sm.textContent=(A?"سجل العداد":"Timer log")+` (${E.length})`;sub.replaceChildren();
+    E.forEach(e=>{const r=document.createElement("div");const t=document.createElement("button");t.className="btn";t.style.padding="2px 8px";t.textContent=fmtT(e.t);t.onclick=()=>{if(video){video.currentTime=e.t}};
+      const m=document.createElement("span");m.textContent=e.s==="in"?(A?"▶ في اللعب":"▶ In play"):(EFF_R[e.r||"other"]||EFF_R.other)[A?0:1];
+      const d=document.createElement("button");d.className="btn";d.style.padding="2px 8px";d.textContent="🗑";d.onclick=()=>{put(l=>{const i=l.findIndex(z=>z.t===e.t&&z.s===e.s);if(i>=0)l.splice(i,1)});lastSig="";paint()};r.append(t,m,d);sub.append(r)})};
+  big.onclick=()=>{const now=getT();const c=effCalc(get(),now);const s2=c.state==="in"?"out":"in";
+    put(l=>{l.push(s2==="out"?{t:Math.round(now*100)/100,s:"out",r:"out"}:{t:Math.round(now*100)/100,s:"in"})});if(typeof buzz==="function")buzz();lastSig="";paint()};
+  und.onclick=()=>{put(l=>{if(l.length){let k=0;l.forEach((e,i)=>{if(e.t>=l[k].t)k=i});l.splice(k,1)}});lastSig="";paint()};
+  clr.onclick=()=>{if(ask2(clr,A?"اضغط مرة ثانية للمسح":"Tap again to reset")){put(l=>l.splice(0));lastSig="";paint()}};
+  if(video){["timeupdate","seeked","pause","play"].forEach(ev=>video.addEventListener(ev,()=>{lastSig=ev==="seeked"?"":lastSig;paint()}))}
+  const tick=setInterval(()=>{if(!document.body.contains(art))return clearInterval(tick);paint()},500);
+  const note=document.createElement("p");note.className="muted";note.style.cssText="margin:0;font-size:.75rem";note.textContent=A?"الوقت بدل الضائع المقترح يجمع التوقفات اللي يذكرها القانون 7 (التبديل، الإصابة، البطاقات، إضاعة الوقت، الهدف والاحتفال، استراحات الشرب، وأخرى). هو مساعد تقديري، والقرار للحكم.":"Suggested added time sums the stoppages Law 7 lists (substitutions, injuries, cards, time-wasting, goals, drinks breaks, other). It is an estimate; the referee decides.";
+  if(video){const rb=document.createElement("button");rb.className="btn primary";rb.textContent=A?"🎬 سجّل مقطع مع العداد":"🎬 Record clip with timer";tools.prepend(rb);
+    rb.onclick=()=>{if(effRec){effRecStop();return}effRecStart(video,()=>effCalc(get(),video.currentTime),get,rb)}}
+  art.append(h3,tip,big,rs,stats,sug,note,tools,det);paint();return art}
+/* record the video with a side panel (effective time, stoppage time, ball state) into a clip the user can share */
+let effRec=null;
+function effRecStart(video,calc,get,btn){const A=ar();const vw=video.videoWidth||1280,vh=video.videoHeight||720;const H=Math.min(1080,vh),k=H/vh,W0=Math.round(vw*k),PW=Math.round(H*0.42);
+  const cv=document.createElement("canvas");cv.width=W0+PW;cv.height=H;const c=cv.getContext("2d");
+  if(!cv.captureStream||typeof MediaRecorder==="undefined"){alert(A?"المتصفح هذا ما يدعم تسجيل المقاطع. جرّب Safari أو Chrome حديث.":"This browser can't record clips. Try a recent Safari or Chrome.");return}
+  const stream=cv.captureStream(30);try{const ac=new (window.AudioContext||window.webkitAudioContext)();const src=video.__src||(video.__src=ac.createMediaElementSource(video));const dst=ac.createMediaStreamDestination();src.connect(dst);src.connect(ac.destination);dst.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}catch(e){}
+  const types=["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"];const mt=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||"";
+  const rec=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:5e6}:{});const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const f=Math.round(H/22);const box=(y,h,col)=>{c.fillStyle=col;c.beginPath();c.roundRect?c.roundRect(W0+f*.6,y,PW-f*1.2,h,f*.5):c.rect(W0+f*.6,y,PW-f*1.2,h);c.fill()};
+  const draw=()=>{c.fillStyle="#0e1622";c.fillRect(0,0,cv.width,cv.height);try{c.drawImage(video,0,0,W0,H)}catch(e){}
+    const r=calc(),stop=r.S,pct=r.total?Math.round(100*r.eff/r.total):0;c.direction="rtl";c.textAlign="center";const cx=W0+PW/2;let y=f*1.2;
+    c.fillStyle="#c6f432";c.font=`700 ${f*.8}px "Noto Kufi Arabic","Noto Sans Arabic",sans-serif`;c.fillText(A?"الوقت الفعلي":"Effective time",cx,y+f,PW-f);y+=f*2;
+    const st=r.state==="in";box(y,f*1.8,r.state===null?"#33435a":st?"#1f9d55":"#d64545");c.fillStyle="#fff";c.font=`700 ${f*.85}px "Noto Sans Arabic",sans-serif`;c.fillText(r.state===null?(A?"قبل البداية":"Before kick-off"):st?(A?"▶ الكرة في اللعب":"▶ Ball in play"):(A?"⏸ اللعب متوقف":"⏸ Play stopped"),cx,y+f*1.2);y+=f*2.6;
+    const row=(lab,val,col)=>{box(y,f*3.1,"#16212f");c.fillStyle="#93a1b4";c.font=`600 ${f*.7}px "Noto Sans Arabic",sans-serif`;c.fillText(lab,cx,y+f*1);c.fillStyle=col;c.font=`800 ${f*1.5}px "DejaVu Sans",sans-serif`;c.direction="ltr";c.fillText(val,cx,y+f*2.6);c.direction="rtl";y+=f*3.5};
+    row(A?"الوقت الفعلي":"Ball in play",fmtT(r.E),"#c6f432");row(A?"وقت التوقف":"Stoppage time",fmtT(stop),"#ff8a8a");row(A?"الوقت الكلي":"Total",fmtT(r.T),"#ffffff");
+    c.fillStyle="#93a1b4";c.font=`600 ${f*.75}px "Noto Sans Arabic",sans-serif`;c.fillText((A?"نسبة اللعب الفعلي: ":"Ball-in-play share: ")+(r.total?pct+"%":"–"),cx,y+f*.6);y+=f*1.4;
+    c.fillText((A?"عدد التوقفات: ":"Stoppages: ")+(r.stops.filter(s=>s.r!=="end").length+(r.cur?1:0)),cx,y+f*.6);
+    c.fillStyle="#5d6c82";c.font=`600 ${f*.6}px "Noto Sans Arabic",sans-serif`;c.fillText(A?"مسار الحكم المدرسي":"School Referee Pathway",cx,H-f*.8);
+    if(effRec)effRec.raf=requestAnimationFrame(draw)};
+  effRec={rec,raf:0,btn,video};rec.onstop=()=>{cancelAnimationFrame(effRec&&effRec.raf);effRec=null;btn.textContent=A?"🎬 سجّل مقطع مع العداد":"🎬 Record clip with timer";
+    const type=(rec.mimeType||mt||"video/webm").split(";")[0];const ext=type.includes("mp4")?"mp4":"webm";const blob=new Blob(chunks,{type});const name=`effective-time-${new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")}.${ext}`;
+    const file=new File([blob],name,{type});if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:A?"الوقت الفعلي للمباراة":"Effective playing time"}).catch(()=>{})}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}};
+  draw();rec.start(1000);btn.textContent=A?"⏹ أوقف التسجيل واحفظ المقطع":"⏹ Stop and save clip";if(video.paused)video.play().catch(()=>{})}
+function effRecStop(){if(!effRec)return;try{effRec.video.pause()}catch(e){}try{effRec.rec.stop()}catch(e){effRec=null}}
 function livePanel(x){const A=ar(),art=document.createElement("article");art.className="quiz";const L=x.live||{run:null,acc:0,half:1};
   const el=()=>L.acc+(L.run?Date.now()-L.run:0),minute=()=>(L.half===2?45:L.half===3?90:L.half===4?105:0)+Math.floor(el()/60000)+1;
   const saveL=()=>anUpdate(a=>a.live=L);
@@ -1195,7 +1266,7 @@ function livePanel(x){const A=ar(),art=document.createElement("article");art.cla
   const g=document.createElement("div");g.className="livegrid";
   [["foul","🦶"],["hand","✋"],["off","🚩"],["yc","🟨"],["rc","🟥"],["pk","⚽"],["adv","➡️"],["goal","🥅"],["pos","📍"],["mgmt","🗣"],["other","…"]].forEach(([k,ic])=>{const b=document.createElement("button");b.textContent=`${ic} ${lbl2(INC_T,k)}`;
     b.onclick=()=>{anUpdate(a=>{a.inc.push({t:Math.floor(el()/1000),min:String(minute()),type:k,ev:"ok",pos:"na",law:"",note:"",live:1})});renderAnalyze()};g.append(b)});
-  art.append(h3,tip,clock,ctl,g);
+  art.append(h3,tip,clock,ctl,g);setTimeout(()=>{if(document.body.contains(art))art.after(effPanel(x,"l"+L.half,()=>el()/1000,null))},0);
   const last=x.inc.filter(i=>i.live).slice(-1)[0];
   if(last){const idx=x.inc.lastIndexOf(last);const lw=document.createElement("div");lw.style.cssText="display:grid;gap:8px;border-top:1px dashed var(--line);padding-top:10px";
     const lt=document.createElement("strong");lt.textContent=(A?"آخر حالة: ":"Last incident: ")+`${last.min}' · ${lbl2(INC_T,last.type)}`;
@@ -1275,7 +1346,7 @@ function renderAnalyze(){const box=$("#anBox");box.innerHTML="";$("#asBox").inne
         video.ontimeupdate=()=>{if(video.currentTime>=it.t+4){k++;go2()}}};go2()});
     vc.append(tools,ctl);
     const hint=document.createElement("p");hint.className="muted";hint.style.cssText="margin:0;font-size:.8rem";hint.textContent=A?"أوقف الفيديو عند اللحظة، ارسم سهمًا أو خط تسلل، ثم «📸 التقاط اللقطة» لترفقها بالحالة.":"Pause at the moment, draw an arrow or offside line, then Capture frame to attach it to the incident.";vc.append(hint)}
-  box.append(vc);
+  box.append(vc);if(video)box.append(effPanel(x,"v",()=>video.currentTime,video));
   const form=document.createElement("article");form.className="quiz";const fh=document.createElement("h3");fh.style.margin="0";fh.textContent=A?"＋ تسجيل حالة":"＋ Log an incident";form.append(fh);
   const g=document.createElement("div");g.className="anform";const sel=(id,n,obj)=>{const l=document.createElement("label");l.textContent=n;const s=document.createElement("select");s.id=id;Object.keys(obj).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=lbl2(obj,k);s.append(o)});l.append(s);g.append(l)};
   {const l=document.createElement("label");l.textContent=A?"الوقت في الفيديو":"Video time";const i=document.createElement("input");i.id="in-t";i.placeholder="0:00";i.value=video?fmtT(video.currentTime):"";l.append(i);g.append(l);
