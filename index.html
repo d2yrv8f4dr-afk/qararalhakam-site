@@ -1389,7 +1389,9 @@ function renderAnalyze(){const box=$("#anBox");box.innerHTML="";$("#asBox").inne
   const fi=document.createElement("input");fi.type="file";fi.accept="video/*";fi.setAttribute("capture","environment");fi.hidden=true;pick.append(fi);
   fi.onchange=()=>{const f=fi.files[0];if(!f)return;if(anVideo)URL.revokeObjectURL(anVideo);anVideo=URL.createObjectURL(f);renderAnalyze()};
   const note=document.createElement("p");note.className="muted";note.style.cssText="margin:0;font-size:.8rem";note.textContent=A?"على الجوال يفتح الكاميرا للتصوير أو مكتبة الفيديو. بعد إغلاق الصفحة اختر الفيديو نفسه مرة أخرى؛ الحالات محفوظة.":"On a phone this opens the camera or your video library. After closing the page, pick the same video again; incidents are kept.";
-  vc.append(pick,note);let video=null;
+  vc.append(pick,note);if(anVideo){const cl=document.createElement("button");cl.className="btn";cl.style.justifySelf="start";cl.textContent=A?"✖ إغلاق الفيديو":"✖ Close video";
+    cl.onclick=()=>{if(effRec){alert(A?"أوقف التسجيل أول.":"Stop the recording first.");return}URL.revokeObjectURL(anVideo);anVideo=null;document.querySelectorAll(".effdock").forEach(d=>d.remove());document.body.classList.remove("hasdock");renderAnalyze()};vc.insertBefore(cl,note)}
+  let video=null;
   if(anVideo){const wrap=document.createElement("div");wrap.className="vwrap";video=document.createElement("video");video.className="vid";video.src=anVideo;video.controls=true;video.playsInline=true;
     const cv=document.createElement("canvas");cv.className="tele";wrap.append(video,cv);vc.append(wrap);
     const T={on:false,tool:"arrow",col:"#FFD43B",shapes:[],cur:null};
