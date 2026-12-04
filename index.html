@@ -1258,7 +1258,7 @@ async function effShare(x,c){const A=ar();const text=effSummary(x,c,A);
   const cv=document.createElement("canvas");const lines=text.split("\n");const W=1080,f=42,H=Math.max(1080,180+lines.length*f*1.5);cv.width=W;cv.height=H;const g=cv.getContext("2d");
   g.fillStyle="#0e1622";g.fillRect(0,0,W,H);g.fillStyle="#c6f432";g.fillRect(0,0,W,12);g.textAlign="right";g.direction="rtl";let y=110;
   lines.forEach((l,i)=>{g.fillStyle=i===0?"#c6f432":i===1?"#93a1b4":"#f2f6fb";g.font=`${i===0?800:600} ${i===0?f*1.25:i===1?f*.8:f}px "Noto Sans Arabic","Noto Kufi Arabic",sans-serif`;g.fillText(l,W-70,y,W-140);y+=l?f*1.5:f*.7});
-  const blob=await new Promise(r=>cv.toBlob(r,"image/png"));const file=new File([blob],"effective-time.png",{type:"image/png"});
+  const blob=await new Promise(r=>cv.toBlob(r,"image/png"));if(inApp()){try{await appShareFile(blob,"effective-time.png",A?"الوقت الفعلي للمباراة":"Effective playing time")}catch(e){}return}const file=new File([blob],"effective-time.png",{type:"image/png"});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});return}if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}
   try{await navigator.clipboard.writeText(text)}catch(e){}const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="effective-time.png";document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
   window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener")}
@@ -1302,7 +1302,7 @@ function effRecStart(video,calc,get,btn,sumFn){const A=ar();const vw=video.video
   effRec={rec,raf:0,btn,video};rec.onstop=()=>{cancelAnimationFrame(effRec&&effRec.raf);try{effRec&&effRec.wl&&effRec.wl.release()}catch(e){}effRec=null;btn.textContent=A?"🎬 سجّل الفيديو كامل مع العداد":"🎬 Record full video with timer";
     const type=(rec.mimeType||mt||"video/webm").split(";")[0];const ext=type.includes("mp4")?"mp4":"webm";const blob=new Blob(chunks,{type});const name=`effective-time-${new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")}.${ext}`;
     if(!blob.size){alert(A?"ما انسجل شي. جرّب مرة ثانية وخلّ الصفحة مفتوحة لين يخلص الفيديو.":"Nothing was recorded. Try again and keep the page open until the video ends.");return}
-    effClip={blob,name,type,text:sumFn?sumFn():""};clipDB("put",effClip).catch(()=>{});let saved=false;try{clipSave(effClip);saved=true}catch(e){}effClipSheet(saved)};
+    effClip={blob,name,type,text:sumFn?sumFn():""};clipDB("put",effClip).catch(()=>{});let saved=false;if(!inApp()){try{clipSave(effClip);saved=true}catch(e){}}effClipSheet(saved)};
   try{if(navigator.wakeLock)navigator.wakeLock.request("screen").then(l=>{if(effRec)effRec.wl=l}).catch(()=>{})}catch(e){}
   const go=()=>{draw();rec.start(1000);video.play().catch(()=>{})};btn.textContent=A?"⏹ إيقاف":"⏹ Stop";
   if(video.currentTime>0.05){video.pause();video.addEventListener("seeked",go,{once:true});video.currentTime=0}else go()}
@@ -1310,8 +1310,14 @@ function effRecStart(video,calc,get,btn,sumFn){const A=ar();const vw=video.video
 let effClip=null;
 function clipDB(op,val){return new Promise((ok,no)=>{try{const q=indexedDB.open("qh-clips",1);q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onerror=()=>no(q.error);
   q.onsuccess=()=>{const db=q.result;const tx=db.transaction("c",op==="get"?"readonly":"readwrite");const st=tx.objectStore("c");const rq=op==="get"?st.get("last"):op==="del"?st.delete("last"):st.put(val,"last");rq.onsuccess=()=>ok(rq.result);rq.onerror=()=>no(rq.error)}}catch(e){no(e)}})}
-function clipSave(c){const a=document.createElement("a");a.href=URL.createObjectURL(c.blob);a.download=c.name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000)}
-async function clipShare(c){const A=ar();const file=new File([c.blob],c.name,{type:c.type});try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:A?"الوقت الفعلي للمباراة":"Effective playing time"});return}}catch(e){if(e&&e.name==="AbortError")return}clipSave(c)}
+/* inside the iPhone app the browser cannot download files, so the file is written to the app's cache and handed to the iOS share sheet (Save Video, WhatsApp…) */
+const inApp=()=>{try{return !!(CAP&&capP("Share")&&capP("Filesystem"))}catch(e){return false}};
+async function appFile(blob,name){const FS=capP("Filesystem"),CH=3*1024*1024;const b64=async b=>{const u=new Uint8Array(await b.arrayBuffer());let t="";for(let i=0;i<u.length;i+=0x8000)t+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(t)};
+  for(let o=0;o<blob.size;o+=CH){const data=await b64(blob.slice(o,o+CH));if(o===0)await FS.writeFile({path:name,data,directory:"CACHE"});else await FS.appendFile({path:name,data,directory:"CACHE"})}
+  return (await FS.getUri({path:name,directory:"CACHE"})).uri}
+async function appShareFile(blob,name,title){const uri=await appFile(blob,name);await capP("Share").share({title,files:[uri]})}
+function clipSave(c){if(inApp()){appShareFile(c.blob,c.name,ar()?"حفظ المقطع":"Save clip").catch(()=>{});return}const a=document.createElement("a");a.href=URL.createObjectURL(c.blob);a.download=c.name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000)}
+async function clipShare(c){const A=ar();if(inApp()){try{await appShareFile(c.blob,c.name,A?"الوقت الفعلي للمباراة":"Effective playing time")}catch(e){}return}const file=new File([c.blob],c.name,{type:c.type});try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:A?"الوقت الفعلي للمباراة":"Effective playing time"});return}}catch(e){if(e&&e.name==="AbortError")return}clipSave(c)}
 function effClipSheet(saved){const A=ar(),c=effClip;if(!c)return;document.querySelectorAll(".effend").forEach(e=>e.remove());const o=document.createElement("div");o.className="effend";const d=document.createElement("div");
   const h=document.createElement("h3");h.style.margin="0";h.textContent=saved?(A?"✅ تم حفظ الفيديو":"✅ Video saved"):(A?"✅ المقطع جاهز":"✅ Your clip is ready");
   const v=document.createElement("video");v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(c.blob);v.style.cssText="width:100%;max-height:45vh;border-radius:12px;background:#000";
@@ -1320,7 +1326,7 @@ function effClipSheet(saved){const A=ar(),c=effClip;if(!c)return;document.queryS
   const l=document.createElement("div");l.className="lvl";const mk=(t,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=t;b.onclick=fn;l.append(b)};
   mk(A?"📤 مشاركة الفيديو":"📤 Share video","primary",()=>clipShare(c));if(c.text)mk(A?"📤 مشاركة الملخص":"📤 Share summary","primary",()=>shareText(c.text));mk(A?"📥 حفظ مرة ثانية":"📥 Save again","",()=>clipSave(c));mk(A?"إغلاق":"Close","ghost",()=>{URL.revokeObjectURL(v.src);o.remove()});
   d.append(h,v,info,l);o.append(d);document.body.append(o)}
-async function shareText(text){try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener")}
+async function shareText(text){if(inApp()){try{await capP("Share").share({text})}catch(e){}return}try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}window.open("https://wa.me/?text="+encodeURIComponent(text),"_blank","noopener")}
 async function effLastClip(){if(!effClip){try{const c=await clipDB("get");if(c&&c.blob)effClip=c}catch(e){}}if(effClip)effClipSheet();else alert(ar()?"ما فيه مقطع محفوظ على هذا الجهاز.":"No saved clip on this device.")}
 function effRecStop(){if(!effRec)return;try{effRec.video.pause()}catch(e){}if(!effRec.endT)effRec.endT=performance.now()}
 function livePanel(x){const A=ar(),art=document.createElement("article");art.className="quiz";const L=x.live||{run:null,acc:0,half:1};
